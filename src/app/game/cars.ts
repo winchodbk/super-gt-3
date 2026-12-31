@@ -33,7 +33,7 @@ export interface CarShape {
   stripe?: [number, number];
   /** Roof in the second colour */
   darkRoof?: boolean;
-  wings?: { z0: number; z1: number; y: number; h: number; hw: number; mat: number; post?: number; plate?: boolean }[];
+  wings?: { z0: number; z1: number; y: number; h: number; hw: number; mat: number; post?: number; plate?: boolean; ends?: boolean }[];
   /** Straight line from the front wheels to the nose, for wedge-shaped cars */
   wedge?: boolean;
   /** Style of the wheels. Five spokes unless told otherwise */
@@ -50,6 +50,11 @@ export interface CarDef {
   tag: string;
   /** 0..5: unlocked by winning that many cups */
   tier: number;
+  /** Prize for passing every test of that license instead: 0 = B, 1 = A, 2 = S */
+  license?: number;
+  /** SPORT and RACING versions: which one, and the id of the car they come from */
+  version?: Version;
+  base?: string;
   /** Figures of the real thing: km/h, seconds from 0 to 100 km/h and horsepower. Grip goes from 1 to 5 */
   stats: { top: number; sprint: number; power: number; grip: number };
   /** Where the engine sits and which wheels it drives: front-front, front-rear, mid-rear, rear-rear or all four */
@@ -1097,7 +1102,104 @@ const CATALOG: CarDef[] = [
       front: [['c', 16, 16, 3.6, M.head], ['r', 0, 7, 20, 8, M.chrome], ['c', 7, 10, 1.6, M.orange]],
     },
   },
+  // Prizes of the licenses
+  {
+    id: 'cinco',
+    name: 'FIVE ALIVE T',
+    tag: 'Lost its back seats, found an engine',
+    tier: 0,
+    license: 0,
+    stats: { top: 204, sprint: 6.6, power: 160, grip: 4 },
+    layout: 'MR',
+    mass: { kg: 970, front: 0.4 },
+    gears: 5,
+    engine: 'four',
+    turbo: true,
+    paints: [['#2456c9', '#d8232a'], ['#d8232a', '#26232e'], ['#f4f1ea', '#2456c9']],
+    shape: {
+      hw: 27, len: 64, clear: 4, round: 4, edge: 3, twoTone: 9,
+      body: [[0, 21], [4, 24], [40, 24], [59, 20], [64, 13]],
+      cabin: { profile: [[1, 24], [10, 37], [16, 39], [34, 39], [48, 24]], base: 20, top: 16, pillarB: 25 },
+      wheel: { r: 10, w: 9, rear: 14, front: 50, flare: 1.5 },
+      rims: 'turbine',
+      side: [[25, 12, 30, 19, M.black]],
+      rear: [
+        ['r', 17, 13, 23, 21, M.black], ['r', 18, 14, 22, 20, M.tail], ['r', 18, 19, 22, 20, M.orange], ['r', 0, 13, 13, 18, M.black],
+        ['r', 0, 8, 5, 11, M.plate], ['r', 0, 5, 22, 6, M.black], ['c', 11, 5, 1.8, M.exhaust],
+      ],
+      front: [['r', 0, 14, 23, 18, M.black], ['r', 14, 14, 21, 18, M.head], ['r', 0, 5, 20, 10, M.black], ['r', 14, 8, 18, 10, M.orange]],
+    },
+  },
+  {
+    id: 'emeuno',
+    name: 'EMM ONE',
+    tag: 'German engine, Italian suit',
+    tier: 2,
+    license: 1,
+    stats: { top: 262, sprint: 5.6, power: 277, grip: 5 },
+    layout: 'MR',
+    mass: { kg: 1300, front: 0.44 },
+    aero: 0.02,
+    gears: 5,
+    engine: 'six',
+    paints: [['#e8641f', '#1f1c26'], ['#f4f1ea', '#1f1c26'], ['#1f3fb5', '#1f1c26']],
+    shape: {
+      hw: 28, len: 82, clear: 3, round: 3, edge: 2, twoTone: 9,
+      body: [[0, 22], [4, 24], [28, 25], [52, 23], [72, 17], [82, 10]],
+      cabin: { profile: [[9, 25], [28, 35], [34, 37], [45, 37], [61, 21]], base: 22, top: 16, pillarB: 33 },
+      wheel: { r: 10, w: 9, rear: 17, front: 64, flare: 0.5 },
+      rims: 'holes', wedge: true,
+      side: [[31, 16, 33, 21, M.black], [35, 16, 36, 21, M.black]],
+      rear: [
+        ['r', 0, 13, 25, 20, M.black], ['r', 9, 14, 23, 19, M.tail], ['r', 19, 14, 23, 19, M.orange], ['r', 9, 14, 11, 16, M.white],
+        ['r', 0, 14, 5, 17, M.plate], ['r', 0, 5, 24, 7, M.black], ['c', 14, 5, 1.8, M.exhaust],
+      ],
+      front: [['r', 1, 9, 4, 12, M.chrome], ['r', 2, 10, 3, 11, M.black], ['r', 7, 8, 24, 11, M.black], ['r', 15, 9, 23, 10, M.head], ['r', 0, 4, 20, 6, M.black]],
+    },
+  },
+  {
+    id: 'viento',
+    name: 'ZONK C12',
+    tag: 'Named after a wind. Sounds like one too',
+    tier: 4,
+    license: 2,
+    stats: { top: 340, sprint: 3.6, power: 555, grip: 5 },
+    layout: 'MR',
+    mass: { kg: 1250, front: 0.46 },
+    aero: 0.12,
+    gears: 6,
+    engine: 'v12',
+    paints: [['#c9ccd6', '#1f1c26'], ['#e8a21f', '#1f1c26'], ['#2f62d9', '#1f1c26']],
+    shape: {
+      hw: 30, len: 83, clear: 2, round: 6, edge: 4, twoTone: 7, darkRoof: true,
+      body: [[0, 20], [5, 24], [26, 26], [50, 22], [62, 21], [75, 14], [83, 7]],
+      cabin: { profile: [[17, 25], [32, 35], [40, 38], [50, 37], [69, 18]], base: 21, top: 12, pillarB: 38 },
+      wheel: { r: 10, w: 11, rear: 17, front: 64, flare: 1.5 },
+      wings: [{ z0: 0, z1: 6, y: 31, h: 2, hw: 26, mat: M.body, post: 10 }],
+      rims: 'star',
+      side: [[32, 9, 38, 17, M.black]],
+      rear: [
+        ['r', 0, 10, 27, 17, M.black], ['c', 23, 19, 1.8, M.tail], ['c', 19, 19, 1.8, M.tail], ['c', 23, 15, 1.8, M.orange],
+        // Four pipes in a ring, dead centre
+        ['c', 0, 16, 5.4, M.chrome], ['c', 0, 16, 4.6, M.black], ['c', 1.8, 14, 1.4, M.exhaust], ['c', 1.8, 18, 1.4, M.exhaust],
+        ['r', 0, 6, 5, 8, M.plate], ['r', 0, 3, 24, 5, M.black],
+      ],
+      front: [['r', 0, 4, 24, 7, M.black], ['r', 0, 5, 24, 5, M.chrome], ['c', 22, 13, 1.8, M.head], ['c', 22, 17, 1.8, M.head], ['r', 13, 9, 17, 10, M.orange]],
+    },
+  },
 ];
+
+export type Version = 'SPORT' | 'RACING';
+/** Better versions of each car, and the races you must win with it to get them */
+export const VERSIONS: { id: Version; wins: number }[] = [
+  { id: 'SPORT', wins: 5 },
+  { id: 'RACING', wins: 20 },
+];
+/** What the workshop does to the figures. Grip and aero are added, the rest is multiplied */
+const WORK = {
+  SPORT: { top: 1.03, sprint: 0.94, power: 1.12, kg: 0.95, grip: 0.5, aero: 0.03 },
+  RACING: { top: 1.08, sprint: 0.87, power: 1.3, kg: 0.86, grip: 1, aero: 0.1 },
+};
 
 /**
  * Chibi style: short car, big-headed cabin and huge wheels tucked into bulging fenders.
@@ -1127,5 +1229,76 @@ function chibi(s: CarShape): CarShape {
   };
 }
 
+/** Body kit: lower and wider, with splitter, skirts and diffuser. The racing one adds a big wing and a number on the doors */
+function kit(s: CarShape, racing: boolean): CarShape {
+  const clear = Math.max(2, s.clear - 1);
+  const hw = Math.min(31, s.hw + +racing);
+  const reach = s.wheel.r + 4;
+  const { cabin } = s;
+  const roof = cabin ? Math.max(...cabin.profile.map(([, y]) => y)) : 0;
+  // On hatchbacks the wing goes at the end of the roof, on the rest over the boot
+  const hatch = !!cabin && cabin.profile[1][0] < 13;
+  const tail = Math.max(...s.body.filter(([z]) => z < 12).map(([, y]) => y));
+  const own = s.wings ?? [];
+  const wings: CarShape['wings'] = [
+    { z0: s.len - 4, z1: s.len + (racing ? 3 : 2), y: clear, h: racing ? 2 : 1, hw: hw - 2, mat: racing ? M.second : M.black },
+    { z0: s.wheel.rear + reach, z1: s.wheel.front - reach, y: clear, h: 2, hw: hw + 1, mat: M.second },
+    { z0: -2, z1: 2, y: clear, h: 1, hw: hw - 6, mat: M.black },
+  ];
+  if (racing) {
+    wings.push(...own.filter((w) => w.y < 28));
+    if (hatch) wings.push({ z0: -3, z1: 6, y: Math.min(43, roof + 1), h: 2, hw: 23, mat: M.second, ends: true });
+    else wings.push({ z0: -4, z1: 4, y: Math.max(35, tail + 10), h: 2, hw: Math.min(30, hw), mat: M.second, post: 13, ends: true });
+  } else if (own.length) wings.push(...own);
+  else if (hatch) wings.push({ z0: -1, z1: 5, y: roof, h: 2, hw: cabin.top, mat: M.second });
+  else wings.push({ z0: 0, z1: 4, y: tail + 3, h: 1, hw: hw - 5, mat: M.second }, { z0: 1, z1: 3, y: tail - 1, h: 4, hw: hw - 9, mat: M.second });
+  const door = Math.round((s.wheel.rear + s.wheel.front) / 2) + 1;
+  return {
+    ...s, clear, hw, wings,
+    wheel: { ...s.wheel, flare: Math.min(33 - hw, s.wheel.flare + (racing ? 1.5 : 0.8)) },
+    rims: racing ? 'mesh' : 'six',
+    stripe: racing ? [0, 4] : [5, 7],
+    darkRoof: racing || s.darkRoof,
+    side: racing ? [[door, 13, door + 1, 18, M.black], [door - 4, 11, door + 5, 20, M.plate], ...(s.side ?? [])] : s.side,
+  };
+}
+
+/** The most colourful paint of a car: the one people remember it by */
+function accent(car: CarDef): string {
+  const vivid = ([main]: [string, string]) => {
+    const rgb = [1, 3, 5].map((i) => parseInt(main.slice(i, i + 2), 16));
+    return 1 - Math.min(...rgb) / Math.max(...rgb) > 0.45 && Math.max(...rgb) > 90;
+  };
+  return car.paints.find(vivid)?.[0] ?? '#e2473f';
+}
+
+const versions = new Map<string, CarDef>();
+/** The SPORT or RACING version of a car. It has one paint of its own */
+export function versionOf(car: CarDef, version: Version): CarDef {
+  const id = `${car.id}:${version}`;
+  let v = versions.get(id);
+  if (!v) {
+    const w = WORK[version];
+    const { top, sprint, power, grip } = car.stats;
+    v = {
+      ...car, id, version, base: car.id,
+      stats: { top: Math.round(top * w.top), sprint: Math.round(sprint * w.sprint * 10) / 10, power: Math.round(power * w.power), grip: grip + w.grip },
+      mass: { ...car.mass, kg: Math.round((car.mass.kg * w.kg) / 5) * 5 },
+      aero: (car.aero ?? 0) + w.aero,
+      paints: [[version === 'RACING' ? '#f4f1ea' : '#3a4056', accent(car)]],
+      rim: version === 'RACING' ? '#e3b04a' : '#8b87a8',
+      shape: kit(car.shape, version === 'RACING'),
+    };
+    versions.set(id, v);
+  }
+  return v;
+}
+
 export const CARS: CarDef[] = CATALOG.map((c) => ({ ...c, shape: chibi(c.shape) })).sort((a, b) => a.tier - b.tier);
-export const carById = (id: string) => CARS.find((c) => c.id === id) ?? CARS[0];
+export function carById(id: string): CarDef {
+  const [base, version] = id.split(':');
+  const car = CARS.find((c) => c.id === base) ?? CARS[0];
+  return version ? versionOf(car, version as Version) : car;
+}
+/** The car a version comes from, or the car itself */
+export const baseOf = (car: CarDef) => (car.base ? carById(car.base) : car);

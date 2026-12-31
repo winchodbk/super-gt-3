@@ -1,7 +1,7 @@
 import { computed, Injectable, signal } from '@angular/core';
 import { Sound } from './game/audio';
 import { CUPS, POINTS, trackTier } from './game/career';
-import { carById, CARS } from './game/cars';
+import { CarDef, carById, CARS, versionOf, VERSIONS } from './game/cars';
 import { LESSONS, LICENSES, medalFor, targets } from './game/licenses';
 import { hex } from './game/pixels';
 import { Input } from './game/input';
@@ -34,12 +34,22 @@ interface Save {
   compound?: number;
   /** Best medal and time in each licence test, and in time trials: the id of the track */
   medals?: Record<string, { medal: number; time: number }>;
+  /** Races won with each car, whatever its version */
+  wins?: Record<string, number>;
   /** Secret code entered: everything is open */
   all?: boolean;
   /** Racing line hidden */
   noGuide?: boolean;
   /** 0 = low, 1 = medium, 2 = high */
   quality?: number;
+}
+
+/** Something new to show off, and the screen that comes after it */
+interface Prize {
+  title: string;
+  note: string;
+  cars: CarDef[];
+  next: Screen;
 }
 
 export const MODES: { id: Mode; label: string }[] = [
@@ -86,12 +96,20 @@ export class GameService {
   readonly row = signal(0);
 
   readonly carIndex = signal(0);
+  /** Position in the row of paints. The SPORT and RACING versions come after the last one */
   readonly paint = signal(0);
   readonly trackIndex = signal(0);
   readonly laps = signal(3);
   readonly rivals = signal(7);
   readonly level = signal(1);
   readonly car = computed(() => CARS[this.carIndex()]);
+  /** 0 = SPORT, 1 = RACING, negative = the car as it left the factory */
+  readonly version = computed(() => this.paint() - this.car().paints.length);
+  /** The car you will really drive, version included, and its paint */
+  readonly ride = computed(() => {
+    const v = VERSIONS[this.version()];
+    return v ? { car: versionOf(this.car(), v.id), paint: 0 } : { car: this.car(), paint: this.paint() };
+  });
   /** 0 = dry, 1 = it may rain, 2 = it will */
   readonly weather = signal(0);
   readonly reverse = signal(false);
@@ -108,7 +126,7 @@ export class GameService {
   readonly rainAt = signal<number | undefined>(undefined);
 
   // Progress
-  private readonly save = signal<Save>({ laps: {}, cups: CUPS.map(() => 0) });
+  readonly save = signal<Save>({ laps: {}, cups: CUPS.map(() => 0) });
   readonly trophies = computed(() => this.save().cups);
   /** Cups won in a row from the first one. Also the highest car and track tier available */
   readonly tier = computed(() => {
@@ -116,7 +134,13 @@ export class GameService {
     const i = this.save().cups.findIndex((p) => p < 1 || p > 3);
     return i < 0 ? CUPS.length : i;
   });
-  readonly carLocked = computed(() => this.car().tier > this.tier());
+  readonly carLocked = computed(() => {
+    const { license, tier } = this.car();
+    return license === undefined ? tier > this.tier() : !this.save().all && !this.licensePassed(license);
+  });
+  /** Races won with this car */
+  readonly wins = computed(() => this.save().wins?.[this.car().id] ?? 0);
+  readonly versionLocked = computed(() => !this.save().all && this.wins() < (VERSIONS[this.version()]?.wins ?? 0));
   readonly trackLocked = computed(() => trackTier(this.track().id) > this.tier());
   readonly record = computed(() => {
     const g = this.save().laps[this.track().id];
@@ -128,6 +152,8 @@ export class GameService {
   readonly cup = computed(() => CUPS[this.cupIndex()]);
   readonly cupLocked = computed(() => this.cupIndex() > this.tier());
   readonly round = signal(0);
+  readonly prize = signal<Prize | undefined>(undefined);
+  /** Which of the new cars is on stage */
   readonly unlocked = signal('');
   private points: Record<string, number> = {};
 
@@ -242,7 +268,7 @@ export class GameService {
 
   nextPaint(d = 1): void {
     this.sound.fx('move');
-    this.paint.update((i) => mod(i + d, this.car().paints.length));
+    this.paint.update((i) => mod(i + d, this.car().paints.length + VERSIONS.length));
   }
 
   nextTrack(d: number): void {
@@ -268,6 +294,11 @@ export class GameService {
   licenseLocked(license: number): boolean {
     const size = LICENSES[0].lessons.length;
     return !this.save().all && this.medals().slice(0, license * size).some((m) => !m);
+  }
+
+  licensePassed(license: number): boolean {
+    const size = LICENSES[0].lessons.length;
+    return this.medals().slice(license * size, (license + 1) * size).every((m) => m);
   }
 
   readonly lessonLocked = computed(() => this.licenseLocked(Math.floor(this.lessonIndex() / LICENSES[0].lessons.length)));
@@ -337,7 +368,7 @@ export class GameService {
   }
 
   confirmCar(): void {
-    if (this.carLocked()) this.sound.fx('hit');
+    if (this.carLocked() || this.versionLocked()) this.sound.fx('hit');
     else if (this.mode() !== 'career') this.go('tracks');
     else {
       this.round.set(0);
@@ -423,10 +454,22 @@ export class GameService {
   }
 
   leaveTrophy(): void {
-    if (this.unlocked()) {
-      this.go('unlock');
-      this.sound.fx('win');
-    } else this.go('cups');
+    if (this.prize()) this.award();
+    else this.go('cups');
+  }
+
+  private award(): void {
+    this.message.set('');
+    this.spin = 0.6;
+    this.go('unlock');
+    this.sound.fx('win');
+  }
+
+  leaveUnlock(): void {
+    const next = this.prize()?.next ?? 'title';
+    this.go(next);
+    this.prize.set(undefined);
+    if (next !== 'cups') this.row.set(next === 'results' ? 2 : 1);
   }
 
   togglePause(): void {
@@ -522,7 +565,8 @@ export class GameService {
     if (e.repeat) return;
     if (e.code === 'Escape') {
       if (s === 'replay') this.endReplay();
-      else if (s === 'results' || s === 'verdict' || s === 'trophy' || s === 'unlock') this.quit();
+      else if (s === 'unlock') this.leaveUnlock();
+      else if (s === 'results' || s === 'verdict' || s === 'trophy') this.quit();
       else if (s !== 'title') this.back();
       return;
     }
@@ -580,7 +624,7 @@ export class GameService {
         if (ok) this.leaveTrophy();
         break;
       case 'unlock':
-        if (ok) this.go('cups');
+        if (ok) this.leaveUnlock();
     }
   }
 
@@ -619,9 +663,9 @@ export class GameService {
     if (this.screen() === 'licenses') this.showTrack(this.lesson().track);
     this.loadWorld();
     if (this.screen() === 'licenses') this.goals.set(targets(this.world.track, this.world.props, this.car(), this.lesson()));
-    if (this.mode() === 'trial' && (this.screen() === 'tracks' || this.screen() === 'setup')) this.goals.set(targets(this.world.track, this.world.props, this.car()));
+    if (this.mode() === 'trial' && (this.screen() === 'tracks' || this.screen() === 'setup')) this.goals.set(targets(this.world.track, this.world.props, this.ride().car));
     const options = { mode: 'demo' as const, laps: 99, rivals: 7, pace: 1, tier: this.tier() };
-    this.race = new Race(this.world.track, this.world.props, this.car(), this.paint(), options);
+    this.race = new Race(this.world.track, this.world.props, this.ride().car, this.ride().paint, options);
   }
 
   private showTrack(id: string): void {
@@ -637,7 +681,7 @@ export class GameService {
     this.loadWorld();
     this.input.reset();
     const base = { tier: this.tier(), pace: LEVELS[this.level()].pace, setup: this.setup(), compound: this.compound(), rain: lesson || mode === 'trial' ? undefined : this.rainAt() };
-    this.race = new Race(this.world.track, this.world.props, lesson ? carById(lesson.car) : this.car(), lesson ? 0 : this.paint(), {
+    this.race = new Race(this.world.track, this.world.props, lesson ? carById(lesson.car) : this.ride().car, lesson ? 0 : this.ride().paint, {
       career: { ...base, mode: 'race' as const, laps: cupLaps, rivals: cup.rivals.length, pace: cup.pace, roster: cup.rivals },
       race: { ...base, mode: 'race' as const, laps: this.laps(), rivals: this.rivals() },
       trial: { ...base, mode: 'trial' as const, laps: Infinity, rivals: 0, ghost: this.save().laps[this.track().id] },
@@ -693,16 +737,15 @@ export class GameService {
   private showroom(dt: number, screen: Screen): void {
     const r = this.renderer;
     this.spin += dt * (screen === 'unlock' ? 1.6 : 0.7);
-    let car = this.car();
-    let paint = this.paint();
+    let { car, paint } = this.ride();
     if (screen === 'unlock') {
       // Parade of the new cars, one per turn
-      const news = CARS.filter((c) => c.tier === this.tier());
+      const news = this.prize()?.cars ?? [];
       car = news[Math.floor(this.spin / (Math.PI * 2)) % news.length] ?? car;
       paint = 0;
       this.unlocked.set(car.name);
     }
-    const locked = screen === 'garage' && this.carLocked();
+    const locked = screen === 'garage' && (this.carLocked() || this.versionLocked());
     const wide = r.w > 300;
     const middle = !wide || screen === 'unlock';
     const sprite = renderCar(car, paint, { yaw: this.spin, scale: Math.min(2, r.h / 130) });
@@ -716,20 +759,25 @@ export class GameService {
       if (e === 'count') this.say(String(Math.ceil(race.countdown)), 1);
       if (e === 'rain') this.say('RAIN!', 1.8);
       if (e === 'go') this.say('GO!', 0.9);
+      if (e === 'off') this.say(String(race.offLeft), 1);
+      if (e === 'back') this.say('BACK ON TRACK', 1.4);
       if (e === 'split') this.sectorDone();
       if (e === 'lap') this.lapDone();
+      // The clock stops at the exact time that counts, not at the last frame before it
+      if (e === 'finish') this.clock.set(formatTime(race.player.finish));
       if (e === 'fail') {
         this.say(Math.abs(race.player.x) > 1.15 ? 'OFF THE ROAD' : this.lesson().box ? 'MISSED THE BOX' : 'FAILED', 1.6);
         this.resultsIn = 1.5;
         this.sound.silence();
       } else if (e === 'finish' && race.options.lesson) {
-        const medal = medalFor(race.time, this.goals());
+        const medal = medalFor(race.player.finish, this.goals());
         this.say(['TOO SLOW', 'GOLD!', 'SILVER!', 'BRONZE!'][medal], 1.8);
         this.resultsIn = 1.8;
         this.sound.silence();
       } else if (e === 'finish') {
         this.checkRecord();
         this.finalPosition.set(race.standings().indexOf(race.player) + 1);
+        if (this.finalPosition() === 1) this.raceWon();
         this.say('FINISH!', 2.4);
         this.resultsIn = 2.6;
         this.sound.silence();
@@ -823,8 +871,23 @@ export class GameService {
     });
   }
 
+  /** Winning often enough with a car opens its better versions */
+  private raceWon(): void {
+    const car = this.car();
+    const wins = this.wins() + 1;
+    this.store({ ...this.save(), wins: { ...this.save().wins, [car.id]: wins } });
+    const v = VERSIONS.find((o) => o.wins === wins);
+    if (v && !this.save().all) {
+      this.prize.set({ title: `${v.id} UNLOCKED!`, note: `${wins} wins! It is next to the paints`, cars: [versionOf(car, v.id)], next: 'results' });
+    }
+  }
+
   private showVerdict(): void {
-    const { failed, time } = this.race;
+    const { failed } = this.race;
+    // Not race.time: that clock keeps running while the car parks
+    const time = this.race.player.finish;
+    const license = Math.floor(this.lessonIndex() / LICENSES[0].lessons.length);
+    const passed = this.licensePassed(license);
     const { id } = this.lesson();
     const medal = failed ? 0 : medalFor(time, this.goals());
     const old = this.save().medals?.[id];
@@ -836,6 +899,11 @@ export class GameService {
     this.sound.fx(medal ? 'win' : 'lose');
     this.row.set(medal ? 1 : 0);
     this.screen.set('verdict');
+    if (!passed && this.licensePassed(license) && !this.save().all) {
+      const cars = CARS.filter((c) => c.license === license);
+      this.prize.set({ title: 'NEW CAR UNLOCKED!', note: `License ${LICENSES[license].name} passed. It is in the garage`, cars, next: 'verdict' });
+      this.award();
+    }
   }
 
   private showResults(): void {
@@ -863,6 +931,7 @@ export class GameService {
     this.sound.fx(this.finalPosition() <= 3 ? 'win' : 'lose');
     this.row.set(2);
     this.screen.set('results');
+    if (this.prize()) this.award();
   }
 
   private finishCup(): void {
@@ -874,7 +943,8 @@ export class GameService {
     if (!best || place < best) this.store({ ...this.save(), cups: this.save().cups.map((c, k) => (k === i ? place : c)) });
     this.results.set(table);
     this.finalPosition.set(place);
-    this.unlocked.set(this.tier() > before && this.tier() < CUPS.length ? CUPS[this.tier()].name : '');
+    const cars = CARS.filter((c) => c.tier === this.tier() && c.license === undefined);
+    this.prize.set(this.tier() > before && cars.length ? { title: 'NEW CARS UNLOCKED!', note: 'New tracks and the next cup are open too', cars, next: 'cups' } : undefined);
     this.go('trophy');
     this.sound.fx(place <= 3 ? 'win' : 'lose');
   }
@@ -886,10 +956,10 @@ export class GameService {
 
   private checkRecord(): boolean {
     const id = this.track().id;
-    const { lastLap: time, lastTape: tape } = this.race;
+    const { lastLap: time, lastTape: tape, player } = this.race;
     const best = this.save().laps[id];
     if (!time || (best && time >= best.time)) return false;
-    this.store({ ...this.save(), laps: { ...this.save().laps, [id]: { car: this.car().id, paint: this.paint(), time, tape, size: this.track().size } } });
+    this.store({ ...this.save(), laps: { ...this.save().laps, [id]: { car: player.car.id, paint: player.paint, time, tape, size: this.track().size } } });
     this.newRecord.set(true);
     return true;
   }
@@ -914,7 +984,7 @@ export class GameService {
         return t && (lap.size ? lap.size === t.size : !t.course);
       }));
       this.renderer.guide = !s.noGuide;
-      this.save.set({ all: s.all, noGuide: s.noGuide, medals: s.medals, setups: s.setups, compound: s.compound, quality: QUALITY[s.quality ?? 1] ? s.quality : 1, laps, cups: CUPS.map((_, i) => s.cups?.[i] ?? 0) });
+      this.save.set({ all: s.all, noGuide: s.noGuide, medals: s.medals, wins: s.wins, setups: s.setups, compound: s.compound, quality: QUALITY[s.quality ?? 1] ? s.quality : 1, laps, cups: CUPS.map((_, i) => s.cups?.[i] ?? 0) });
     } catch {
       // Unreadable save: start from scratch
     }

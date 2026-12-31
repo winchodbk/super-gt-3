@@ -147,6 +147,7 @@ function wingAt(s: CarShape, ax: number, y: number, z: number): number {
   for (const w of s.wings ?? []) {
     if (z >= w.z0 && z <= w.z1 && ax <= w.hw) {
       if (y >= w.y && y < w.y + w.h) return w.mat;
+      if (w.ends && ax > w.hw - 2 && y > w.y - 4 && y < w.y + w.h + 2) return w.mat;
       if (y > 18 && y < w.y) {
         if (w.post && Math.abs(ax - w.post) < 1.6 && z < w.z1 - 1) return w.mat;
         if (w.plate && ax > w.hw - 2) return w.mat;

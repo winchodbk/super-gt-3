@@ -40,16 +40,16 @@ export class Podium {
 @Component({
   selector: 'app-unlock',
   template: `
-    <h2>NEW CARS UNLOCKED!</h2>
+    <h2>{{ game.prize()?.title }}</h2>
     <h3>{{ game.unlocked() }}</h3>
-    <p>New tracks and the next cup are open too</p>
-    <button class="main" (click)="game.go('cups')">NICE!</button>
+    <p>{{ game.prize()?.note }}</p>
+    <button class="main" (click)="game.leaveUnlock()">NICE!</button>
   `,
   styles: `
     :host { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: calc(16 * var(--u)) 0 calc(10 * var(--u)); }
     h2 { font-size: calc(16 * var(--u)); color: #ffd23f; }
     h3 { margin-top: calc(8 * var(--u)); }
-    p { margin: auto 0 calc(8 * var(--u)); text-align: center; }
+    p { margin: auto calc(12 * var(--u)) calc(8 * var(--u)); text-align: center; line-height: 1.4; }
   `,
 })
 export class Unlock {

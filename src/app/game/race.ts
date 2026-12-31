@@ -1,6 +1,6 @@
 /** The race: grid, laps, positions and contact. It knows nothing about pixels or Angular. */
 import { Entrant } from './career';
-import { carById, CarDef, CARS } from './cars';
+import { baseOf, carById, CarDef, CARS } from './cars';
 import { Driver, Temper, TEMPERS } from './driver';
 import type { Lesson } from './licenses';
 import { rng } from './pixels';
@@ -23,7 +23,7 @@ export class Racer extends Vehicle {
   }
 }
 
-export type RaceEvent = CarEvent | 'count' | 'go' | 'lap' | 'record' | 'finish' | 'fail' | 'split' | 'rain';
+export type RaceEvent = CarEvent | 'count' | 'go' | 'lap' | 'record' | 'finish' | 'fail' | 'split' | 'rain' | 'off' | 'back';
 
 export interface RaceOptions {
   mode: 'race' | 'trial' | 'demo' | 'license';
@@ -73,6 +73,9 @@ const TEMPER: Record<string, Temper> = {
   TAKU: steady, NURIA: clean, BJORN: bold, LOLA: bold, PACO: nervous, DOLLY: steady, GIGI: nervous,
   KENJI: clean, MANOLO: bold, BRUNA: steady, XOEL: nervous, AKIO: clean, GRETA: bold, PIERRE: nervous,
 };
+/** Seconds you may spend off the track, and the countdown that follows before you are put back on it */
+const OFF_LIMIT = 5;
+const OFF_COUNT = 3;
 /** Where the hole in the air behind a car ends */
 const WAKE = 4200;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -104,6 +107,13 @@ export class Race extends Road {
   splits: number[] = [];
   /** When it began to rain, in seconds */
   rainStart = 0;
+  /** Seconds left before you are put back on the track. Counts from 3 with the events `off` */
+  offLeft = 0;
+  private offTime = 0;
+  /** The last place where you were on the track */
+  private left = 0;
+  /** Laps finished. Going back over the line does not undo them, nor does crossing it again add one */
+  private lapsDone = 0;
   private hands = 0;
   /** Recording of the current lap and of the last finished one */
   tape: number[] = [];
@@ -120,7 +130,7 @@ export class Race extends Road {
     super(track);
     const rand = rng(Date.now() & 0xffff);
     const n = options.rivals;
-    const others = CARS.filter((c) => c !== car && c.tier <= options.tier)
+    const others = CARS.filter((c) => c !== baseOf(car) && c.tier <= options.tier)
       .map((c) => ({ c, k: rand() }))
       .sort((a, b) => a.k - b.k)
       .map((o) => o.c);
@@ -133,12 +143,13 @@ export class Race extends Road {
       const driver = new Driver(Math.min(1, skill * options.pace), lane + (rand() - 0.5) * 0.8, rand, player ? steady : TEMPER[entrant?.name ?? NAMES[i]]);
       const color = player ? paint : entrant ? entrant.paint : (rand() * c.paints.length) | 0;
       // The grid sits behind the finish line, which is at 0
-      this.racers.push(new Racer(this, c, color, player ? 'YOU' : (entrant?.name ?? NAMES[i]), player, driver, -260 - i * 330, lane, player ? stock(c) : match(c, car), player ? options.setup : undefined));
+      this.racers.push(new Racer(this, c, color, player ? 'YOU' : (entrant?.name ?? NAMES[i]), player, driver, -260 - i * 330, lane, player ? stock(c) : match(c, baseOf(car)), player ? options.setup : undefined));
       const me = this.racers[i];
       me.wears = options.mode === 'race';
       me.compound = player ? (options.compound ?? 0) : this.choice(driver.temper, rand());
     }
     this.player = this.racers[n];
+    this.left = this.player.dist;
     if (options.lesson) {
       this.countdown = 2;
       this.player.dist = options.lesson.from * track.length;
@@ -240,7 +251,6 @@ export class Race extends Road {
       // The road takes a while to get soaked
       this.wet = Math.min(1, this.wet + dt / 25);
     }
-    const lap = Math.floor(p.dist / this.track.length);
     for (const r of this.racers) {
       const from = Math.floor(r.dist / SEG);
       r.slipstream += (this.wake(r) - r.slipstream) * Math.min(1, dt * 5);
@@ -266,13 +276,14 @@ export class Race extends Road {
     if (this.options.lesson && this.phase === 'racing') return this.examine(this.options.lesson, dt);
     for (const r of this.racers) r.events = [];
     if (this.phase === 'racing' && !this.demo) {
+      if (!this.options.robot) this.marshal(dt);
       this.record();
-      if (this.splits.length < 2 && p.dist > (Math.max(0, lap) + (this.splits.length + 1) / 3) * this.track.length) {
+      if (this.splits.length < 2 && p.dist > (this.lapsDone + (this.splits.length + 1) / 3) * this.track.length) {
         this.splits.push(this.time - this.lapStart);
         this.events.push('split');
       }
-      this.wrongWay = Math.abs(p.yaw) > 1.9 && p.speed > 800 ? this.wrongWay + dt : 0;
-      if (Math.floor(p.dist / this.track.length) > Math.max(0, lap)) this.lapDone();
+      this.wrongWay = Math.abs(p.yaw) > 1.9 && p.speed > 800 && this.offTime < OFF_LIMIT ? this.wrongWay + dt : 0;
+      if (Math.floor(p.dist / this.track.length) > this.lapsDone) this.lapDone();
     }
     for (const r of this.racers) {
       if (this.demo || r.finish || r.dist < this.total) continue;
@@ -340,6 +351,29 @@ export class Race extends Road {
     }
   }
 
+  /** Too long off the track: a countdown, and back to the middle of the road where you left it. No shortcuts, and nobody gets stuck */
+  private marshal(dt: number): void {
+    const p = this.player;
+    if (Math.abs(p.x) <= 1.12) {
+      this.offTime = 0;
+      this.left = p.dist;
+      return;
+    }
+    this.offTime += dt;
+    const left = Math.ceil(OFF_LIMIT + OFF_COUNT - this.offTime);
+    if (left > OFF_COUNT) this.offLeft = left;
+    else if (left > 0) {
+      if (left < this.offLeft) this.events.push('off');
+      this.offLeft = left;
+    } else {
+      this.offTime = this.offLeft = this.hands = 0;
+      p.dist = this.left;
+      p.x = p.yaw = p.air = 0;
+      p.launch(1500);
+      this.events.push('back');
+    }
+  }
+
   /** Rivals that got stuck are put back on the road */
   private rescue(r: Racer, dt: number): void {
     r.stuck = r.speed < 500 || Math.abs(r.yaw) > 1.9 ? r.stuck + dt : 0;
@@ -399,6 +433,7 @@ export class Race extends Road {
   }
 
   private lapDone(): void {
+    this.lapsDone++;
     this.lastLap = this.time - this.lapStart;
     this.splits = [];
     this.lapStart = this.time;

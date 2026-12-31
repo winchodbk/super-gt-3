@@ -17,7 +17,7 @@ import { formatTime, GameService } from '../game.service';
       </div>
     } @else {
       <div class="pos"><b>{{ game.position() }}</b><span>/{{ game.field() }}</span>
-        @if (game.ahead(); as a) {<div class="ahead">{{ a.name }} <em>+{{ a.gap }}</em><br /><small>{{ a.temper }}</small></div>}
+        @if (game.ahead(); as a) {<div class="ahead" [class.aside]="touch">{{ a.name }} <em>+{{ a.gap }}</em><br /><small>{{ a.temper }}</small></div>}
       </div>
     }
     <div class="info">
@@ -57,7 +57,7 @@ import { formatTime, GameService } from '../game.service';
           <button (pointerdown)="press($event, b.key, true)" (pointerup)="press($event, b.key, false)" (pointercancel)="press($event, b.key, false)">{{ b.label }}</button>
         }
       </div>
-      <button class="pause" (click)="game.togglePause()" aria-label="Pause">II</button>
+      <button class="pause" [class.high]="game.mode() === 'trial'" (click)="game.togglePause()" aria-label="Pause">II</button>
     }
     @if (game.paused()) {
       <div class="veil">
@@ -77,6 +77,8 @@ import { formatTime, GameService } from '../game.service';
     .pos { line-height: 1.5; }
     .pos b { line-height: 1; font-size: calc(32 * var(--u)); color: #ffd23f; }
     .ahead { margin-top: calc(3 * var(--u)); }
+    /* Room for the pause button */
+    .ahead.aside { margin-left: calc(37 * var(--u)); }
     small { font-size: inherit; color: #b9a8e8; }
     .tow { color: #6ff3ee; line-height: 1.8; }
     .info { right: calc(10 * var(--u)); top: calc(10 * var(--u)); text-align: right; line-height: 1.5; }
@@ -99,11 +101,15 @@ import { formatTime, GameService } from '../game.service';
     .msg { left: 0; right: 0; top: 30%; text-align: center; font-size: calc(16 * var(--u)); color: #ffd23f; animation: pop 0.18s steps(3); }
     .msg.big { font-size: calc(40 * var(--u)); top: 24%; }
     @keyframes pop { from { transform: scale(1.8); } }
-    .pad { bottom: calc(56 * var(--u)); display: flex; gap: calc(6 * var(--u)); }
-    .pad button { min-width: calc(40 * var(--u)); height: calc(40 * var(--u)); opacity: 0.75; touch-action: none; }
+    .pad { --size: calc(52 * var(--u)); bottom: calc(54 * var(--u)); display: flex; gap: calc(6 * var(--u)); }
+    .pad button { min-width: var(--size); height: var(--size); opacity: 0.75; touch-action: none; }
     .pad.left { left: calc(8 * var(--u)); }
     .pad.right { right: calc(8 * var(--u)); }
-    .pause { position: absolute; top: calc(48 * var(--u)); left: calc(10 * var(--u)); }
+    .pause { position: absolute; top: calc(48 * var(--u)); left: calc(10 * var(--u)); min-width: calc(32 * var(--u)); height: calc(28 * var(--u)); }
+    .pause.high { top: calc(8 * var(--u)); left: calc(82 * var(--u)); }
+    @media (orientation: portrait) {
+      .pad { --size: calc(46 * var(--u)); gap: calc(4 * var(--u)); }
+    }
     .veil { inset: 0; background: #1a1426b0; display: grid; place-items: center; }
     .veil .on { background: #ff8a3d; }
     .veil section { display: grid; gap: calc(6 * var(--u)); text-align: center; }

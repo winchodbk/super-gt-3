@@ -215,6 +215,8 @@ function strengthOf(car: CarDef, tune: Tune): number {
     if (t > tune.sprint) low = found;
     else high = found;
   }
+  // No engine can do it with those tyres: more power would only spoil the rest. Settle for a bit less
+  if (high === 2500) found = strengthOf(car, { ...tune, sprint: tune.sprint * 1.02 });
   strengths.set(key, found!);
   return found!;
 }

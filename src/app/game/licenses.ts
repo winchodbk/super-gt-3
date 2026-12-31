@@ -112,5 +112,5 @@ export function targets(track: Track, props: Record<string, PropSprite>, car: Ca
   return MARGINS[lesson ? 'lesson' : 'lap'].map((m) => Math.ceil(time * m * 10) / 10);
 }
 
-/** 1 = gold, 2 = silver, 3 = bronze, 0 = nothing */
-export const medalFor = (time: number, goals: number[]) => goals.findIndex((g) => time <= g) + 1;
+/** 1 = gold, 2 = silver, 3 = bronze, 0 = nothing. What counts is the time on screen, in whole hundredths */
+export const medalFor = (time: number, goals: number[]) => goals.findIndex((g) => Math.floor(time * 100) <= Math.round(g * 100)) + 1;

@@ -18,7 +18,13 @@ Do not run a plain `npm install` with Node < 20.19: npm silently skips binaries 
 - **Grand Prix**: six cups of four races, with points for each finish. A trophy (top three) opens the next cup, its tracks and its cars. The last one, the Movie Cup, takes ordinary-looking cars to four places you may remember from a film or a game.
 - **Single race**: choose track, laps, rivals and level.
 - **Time trial**: endless laps against the ghost of your best one, with sector times and three medals to win. The times to beat are for the car you drive: the game drives a lap with it to find out.
-- **Licenses**: twelve short tests with a car you did not choose. Leave the road and you start again. All bronzes open the next license.
+- **Licenses**: twelve short tests with a car you did not choose. Leave the road and you start again. All bronzes open the next license
+  and win you a car that cannot be had any other way.
+
+Win five races with a car and you get its **SPORT** version: more power, less weight and a body kit. Win twenty and you get the **RACING** one,
+the best that car can be. Both are in the garage, next to the paints. Cup races and single races count.
+
+Leave the track for more than five seconds and a countdown begins: three seconds later you are back in the middle of the road, where you left it.
 
 Before a race you stop at the pit lane: tyres (soft, medium or hard, and they wear out), gears, wing and brake balance. It may start
 to rain halfway through, and any track can be driven in reverse. After the race there is a replay with trackside cameras.

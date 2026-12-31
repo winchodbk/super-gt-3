@@ -1,5 +1,5 @@
-import { Component, inject } from '@angular/core';
-import { carById } from '../game/cars';
+import { Component, computed, inject } from '@angular/core';
+import { carById, CARS } from '../game/cars';
 import { LESSONS, LICENSES } from '../game/licenses';
 import { formatTime, GameService } from '../game.service';
 import { METAL, Trophy } from './trophy-icon';
@@ -27,8 +27,9 @@ import { METAL, Trophy } from './trophy-icon';
         <p>{{ game.lesson().brief }}</p>
         <p class="goals">
           @for (g of game.goals(); track $index) {<span [style.color]="metal[$index]">{{ g.toFixed(1) }}</span>}
-          @if (game.lessonBest()) {<span>YOU {{ game.lessonBest().toFixed(2) }}</span>}
+          @if (game.lessonBest()) {<span>YOU {{ best() }}</span>}
         </p>
+        @if (!game.licensePassed(license())) {<p class="prize">PRIZE FOR LICENSE {{ licenses[license()].name }}: {{ prize() }}</p>}
         <button class="main" (click)="game.confirmLesson()">DRIVE THE {{ car() }}</button>
       }
     </section>
@@ -43,6 +44,7 @@ import { METAL, Trophy } from './trophy-icon';
     section { position: absolute; bottom: calc(4 * var(--u)); left: 50%; transform: translateX(-50%); width: calc(286 * var(--u)); text-align: center; padding: calc(6 * var(--u)); }
     h3 { color: #ffd23f; }
     p { margin: calc(5 * var(--u)) 0; line-height: 1.3; }
+    .prize { color: #6ff3ee; }
     .goals { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(6 * var(--u)) calc(12 * var(--u)); }
     @media (orientation: landscape) {
       nav { left: calc(12 * var(--u)); top: 50%; transform: translateY(-46%); gap: calc(8 * var(--u)) calc(5 * var(--u)); }
@@ -57,6 +59,10 @@ export class Licenses {
   protected readonly game = inject(GameService);
   protected readonly licenses = LICENSES;
   protected readonly metal = METAL;
+  protected readonly license = computed(() => Math.floor(this.game.lessonIndex() / LICENSES[0].lessons.length));
+  protected readonly prize = computed(() => CARS.find((c) => c.license === this.license())?.name);
+  /** Whole hundredths, cut like every other clock in the game */
+  protected readonly best = computed(() => (Math.floor(this.game.lessonBest() * 100) / 100).toFixed(2));
   protected car = () => carById(this.game.lesson().car).name;
 }
 
