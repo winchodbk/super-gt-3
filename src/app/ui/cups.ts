@@ -36,6 +36,10 @@ import { Trophy } from './trophy-icon';
     h3 { color: #ffd23f; }
     ol { list-style: none; margin: calc(7 * var(--u)) 0; padding: 0; line-height: 1.5; }
     p { line-height: 1.4; }
+    @media (orientation: portrait) {
+      nav { top: calc(44 * var(--u)); display: grid; grid-template-columns: repeat(3, auto); gap: calc(8 * var(--u)); }
+      section { bottom: calc(16 * var(--u)); }
+    }
   `,
 })
 export class Cups {

@@ -1,7 +1,9 @@
 import { computed, Injectable, signal } from '@angular/core';
 import { Sound } from './game/audio';
-import { CUPS, POINTS, trackTier } from './game/career';
+import { Award, AWARD_GROUPS, AWARDS, won } from './game/awards';
+import { CUPS, POINTS, tierOf, trackTier } from './game/career';
 import { CarDef, carById, CARS, versionOf, VERSIONS } from './game/cars';
+import { cupBonus, cupRacePrize, lessonPrize, licenseDone, money, owns, priceOf, Progress, singleRacePrize, tierCars, trialPrize } from './game/economy';
 import { LESSONS, LICENSES, medalFor, targets } from './game/licenses';
 import { hex } from './game/pixels';
 import { Input } from './game/input';
@@ -12,7 +14,7 @@ import { makeProps, PropSprite } from './game/scenery';
 import { buildTrack, reversed, Track, TRACKS } from './game/tracks';
 import { renderCar } from './game/voxel';
 
-export type Screen = 'title' | 'cups' | 'licenses' | 'verdict' | 'garage' | 'tracks' | 'setup' | 'race' | 'replay' | 'results' | 'trophy' | 'unlock';
+export type Screen = 'title' | 'cups' | 'licenses' | 'verdict' | 'garage' | 'tracks' | 'setup' | 'race' | 'replay' | 'results' | 'trophy' | 'unlock' | 'awards';
 export type Mode = 'career' | 'race' | 'trial' | 'license';
 
 export interface ResultRow {
@@ -25,17 +27,11 @@ export interface ResultRow {
   player: boolean;
 }
 
-interface Save {
+interface Save extends Progress {
   laps: Record<string, Ghost>;
-  /** Best finish in each cup: 1..8, 0 = not finished yet */
-  cups: number[];
   /** Setup of each car */
   setups?: Record<string, Setup>;
   compound?: number;
-  /** Best medal and time in each licence test, and in time trials: the id of the track */
-  medals?: Record<string, { medal: number; time: number }>;
-  /** Races won with each car, whatever its version */
-  wins?: Record<string, number>;
   /** Secret code entered: everything is open */
   all?: boolean;
   /** Racing line hidden */
@@ -126,18 +122,25 @@ export class GameService {
   readonly rainAt = signal<number | undefined>(undefined);
 
   // Progress
-  readonly save = signal<Save>({ laps: {}, cups: CUPS.map(() => 0) });
+  readonly save = signal<Save>({ laps: {}, cups: CUPS.map(() => 0), credits: 0, garage: [] });
   readonly trophies = computed(() => this.save().cups);
   /** Cups won in a row from the first one. Also the highest car and track tier available */
-  readonly tier = computed(() => {
-    if (this.save().all) return CUPS.length;
-    const i = this.save().cups.findIndex((p) => p < 1 || p > 3);
-    return i < 0 ? CUPS.length : i;
-  });
+  readonly tier = computed(() => (this.save().all ? CUPS.length : tierOf(this.save().cups)));
   readonly carLocked = computed(() => {
     const { license, tier } = this.car();
     return license === undefined ? tier > this.tier() : !this.save().all && !this.licensePassed(license);
   });
+  /** Its tier is open, but it is still at the dealer's */
+  readonly forSale = computed(() => !this.save().all && !this.carLocked() && !owns(this.save(), this.car()));
+  readonly price = computed(() => priceOf(this.car()));
+  readonly affordable = computed(() => this.save().credits >= this.price());
+  readonly cash = computed(() => money(this.save().credits));
+  /** Credits won in the last race, cup or test */
+  readonly earned = signal(0);
+  readonly awardIndex = signal(0);
+  /** Short notice over any screen: a new trophy, or a medal that pays */
+  readonly toast = signal<{ title: string; text: string; metal: number } | undefined>(undefined);
+  private toasts: { title: string; text: string; metal: number }[] = [];
   /** Races won with this car */
   readonly wins = computed(() => this.save().wins?.[this.car().id] ?? 0);
   readonly versionLocked = computed(() => !this.save().all && this.wins() < (VERSIONS[this.version()]?.wins ?? 0));
@@ -179,6 +182,8 @@ export class GameService {
   /** Who is right in front of you, and how far */
   readonly ahead = signal<{ name: string; temper: string; gap: string } | undefined>(undefined);
   readonly tow = signal(false);
+  /** Seconds to the leader at the last sector line. Negative = you lead by that much */
+  readonly leader = signal<number | undefined>(undefined);
   readonly speed = signal(0);
   readonly position = signal(1);
   readonly field = signal(8);
@@ -297,8 +302,7 @@ export class GameService {
   }
 
   licensePassed(license: number): boolean {
-    const size = LICENSES[0].lessons.length;
-    return this.medals().slice(license * size, (license + 1) * size).every((m) => m);
+    return licenseDone(this.save(), license);
   }
 
   readonly lessonLocked = computed(() => this.licenseLocked(Math.floor(this.lessonIndex() / LICENSES[0].lessons.length)));
@@ -367,8 +371,31 @@ export class GameService {
     else this.go('garage');
   }
 
+  /** Takes the car on show home, if there is money for it */
+  private buy(): void {
+    if (!this.affordable()) return this.sound.fx('hit');
+    const save = this.save();
+    this.store({ ...save, credits: save.credits - this.price(), garage: [...save.garage, this.car().id], shopped: true });
+    this.sound.fx('record');
+  }
+
+  pickAward(i: number): void {
+    this.sound.fx('move');
+    this.awardIndex.set(i);
+  }
+
+  /** One row up or down in the trophy cabinet, as close as possible to the same column */
+  private awardRow(d: number): void {
+    const rows = AWARD_GROUPS.map((g) => g.awards);
+    const now = AWARDS[this.awardIndex()];
+    const from = rows.findIndex((r) => r.includes(now));
+    const to = rows[mod(from + d, rows.length)];
+    this.pickAward(AWARDS.indexOf(to[Math.min(rows[from].indexOf(now), to.length - 1)]));
+  }
+
   confirmCar(): void {
-    if (this.carLocked() || this.versionLocked()) this.sound.fx('hit');
+    if (this.forSale()) this.buy();
+    else if (this.carLocked() || this.versionLocked()) this.sound.fx('hit');
     else if (this.mode() !== 'career') this.go('tracks');
     else {
       this.round.set(0);
@@ -399,6 +426,7 @@ export class GameService {
     else if (s === 'tracks') this.go('garage');
     else if (s === 'setup') this.go(this.mode() === 'career' ? 'cups' : 'tracks');
     else this.go('title');
+    if (s === 'awards') this.row.set(MODES.length);
   }
 
   /** Shows the race again through the cameras of the track. Left and right choose who to follow */
@@ -576,15 +604,21 @@ export class GameService {
     };
     switch (s) {
       case 'title':
-        // The last row is the graphics setting
-        if (vert) move(MODES.length + 1);
+        // After the modes come the trophies and the graphics setting
+        if (vert) move(MODES.length + 2);
         else if (this.row() === MODES.length) {
+          if (ok) this.go('awards');
+        } else if (this.row() > MODES.length) {
           if (side || ok) this.nextQuality(side || 1);
         } else if (ok) this.chooseMode(MODES[this.row()].id);
         break;
       case 'cups':
         if (side) this.nextCup(side);
         else if (ok) this.confirmCup();
+        break;
+      case 'awards':
+        if (side) this.pickAward(mod(this.awardIndex() + side, AWARDS.length));
+        else if (vert) this.awardRow(vert);
         break;
       case 'licenses':
         if (side || vert) this.nextLesson(side || vert * LICENSES[0].lessons.length);
@@ -692,6 +726,7 @@ export class GameService {
     this.paused.set(false);
     this.newRecord.set(false);
     this.sectors.set([]);
+    this.leader.set(undefined);
     this.lapCount.set(this.race.options.laps);
     this.field.set(this.race.racers.length);
     this.say(lesson ? 'READY' : '3', 1);
@@ -729,8 +764,9 @@ export class GameService {
     if (s === 'race') r.minimap(this.race.track, r.w - 10, 36, 58, this.race.racers, this.race.ghostPose());
     else if (s === 'tracks') {
       const size = Math.min(140, r.w * 0.4, r.h * 0.6);
-      const x = r.w > 300 ? r.w * 0.25 : r.w * 0.5;
-      r.minimap(this.race.track, Math.round(x + size / 2), Math.round(r.h * (r.w > 300 ? 0.52 : 0.3) - size / 2), size, this.race.racers);
+      const wide = r.w > r.h;
+      const x = wide ? r.w * 0.25 : r.w * 0.5;
+      r.minimap(this.race.track, Math.round(x + size / 2), Math.round(r.h * (wide ? 0.52 : 0.3) - size / 2), size, this.race.racers);
     }
   }
 
@@ -743,10 +779,12 @@ export class GameService {
       const news = this.prize()?.cars ?? [];
       car = news[Math.floor(this.spin / (Math.PI * 2)) % news.length] ?? car;
       paint = 0;
-      this.unlocked.set(car.name);
+      const base = car.version ? carById(car.base!) : car;
+      this.unlocked.set(this.save().all || owns(this.save(), base) ? car.name : `${car.name} ${money(priceOf(car))}`);
     }
     const locked = screen === 'garage' && (this.carLocked() || this.versionLocked());
-    const wide = r.w > 300;
+    // Same rule as the style sheets
+    const wide = r.w > r.h;
     const middle = !wide || screen === 'unlock';
     const sprite = renderCar(car, paint, { yaw: this.spin, scale: Math.min(2, r.h / 130) });
     r.showroom(sprite, Math.round(r.w * (middle ? 0.5 : 0.27)), Math.round(r.h * (wide ? 0.68 : 0.42)), hex(locked ? '#5a46a0' : car.paints[paint][0]), locked);
@@ -778,6 +816,9 @@ export class GameService {
         this.checkRecord();
         this.finalPosition.set(race.standings().indexOf(race.player) + 1);
         if (this.finalPosition() === 1) this.raceWon();
+        this.pay(this.mode() === 'career'
+          ? cupRacePrize(this.cupIndex(), this.finalPosition())
+          : singleRacePrize(this.track().id, this.laps(), this.rivals(), this.level(), this.finalPosition()));
         this.say('FINISH!', 2.4);
         this.resultsIn = 2.6;
         this.sound.silence();
@@ -817,6 +858,8 @@ export class GameService {
       const better = medal && (!old || medal < old);
       if (better) {
         this.store({ ...this.save(), medals: { ...this.save().medals, [id]: { medal, time: race.lastLap } } });
+        this.pay(trialPrize(id, medal, old));
+        this.announce({ title: `${['GOLD', 'SILVER', 'BRONZE'][medal - 1]} MEDAL`, text: `+${money(this.earned())}`, metal: medal });
         this.sound.fx('record');
       }
       this.say(better ? `${time} ${['GOLD', 'SILVER', 'BRONZE'][medal - 1]}!` : before ? `${time} ${gap < 0 ? '-' : '+'}${Math.abs(gap).toFixed(2)}` : time, 2.6);
@@ -840,6 +883,7 @@ export class GameService {
     const gap = front && !race.options.lesson && !front.finish ? (front.dist - p.dist) / Math.max(p.speed, 2000) : 99;
     const now = gap < 9 ? { name: front.name, temper: front.driver.temper.label, gap: gap.toFixed(1) } : undefined;
     if (now?.name !== this.ahead()?.name || now?.gap !== this.ahead()?.gap) this.ahead.set(now);
+    this.leader.set(race.gap);
     this.rubber.set(p.wears ? Math.round(Math.max(0, 1 - p.wear) * 20) : -1);
     this.tow.set(p.slipstream > (this.tow() ? 0.12 : 0.25));
     if (race.wrongWay > 0.6) this.say('WRONG WAY', 0.3);
@@ -871,6 +915,28 @@ export class GameService {
     });
   }
 
+  private pay(credits: number): void {
+    this.earned.set(credits);
+    if (credits) this.store({ ...this.save(), credits: this.save().credits + credits });
+  }
+
+  /** Notices wait for their turn */
+  private announce(toast: { title: string; text: string; metal: number }): void {
+    this.toasts.push(toast);
+    if (!this.toast()) this.nextToast();
+  }
+
+  private nextToast(): void {
+    // New cars have the stage to themselves
+    if (this.screen() === 'unlock' && this.toasts.length) {
+      this.toast.set(this.toasts[0]);
+      setTimeout(() => this.nextToast(), 300);
+      return;
+    }
+    this.toast.set(this.toasts.shift());
+    if (this.toast()) setTimeout(() => this.nextToast(), 2800);
+  }
+
   /** Winning often enough with a car opens its better versions */
   private raceWon(): void {
     const car = this.car();
@@ -893,6 +959,7 @@ export class GameService {
     const old = this.save().medals?.[id];
     const best = !failed && (!old || time < old.time);
     if (best) this.store({ ...this.save(), medals: { ...this.save().medals, [id]: { medal: medal && old?.medal ? Math.min(medal, old.medal) : medal || (old?.medal ?? 0), time } } });
+    this.pay(lessonPrize(license, medal, old?.medal ?? 0));
     this.verdict.set({ medal, time: failed ? 0 : time, best: best && !!old });
     this.message.set('');
     this.sound.music(true, 112);
@@ -943,8 +1010,9 @@ export class GameService {
     if (!best || place < best) this.store({ ...this.save(), cups: this.save().cups.map((c, k) => (k === i ? place : c)) });
     this.results.set(table);
     this.finalPosition.set(place);
-    const cars = CARS.filter((c) => c.tier === this.tier() && c.license === undefined);
-    this.prize.set(this.tier() > before && cars.length ? { title: 'NEW CARS UNLOCKED!', note: 'New tracks and the next cup are open too', cars, next: 'cups' } : undefined);
+    this.pay(cupBonus(i, place));
+    const cars = tierCars(this.tier());
+    this.prize.set(this.tier() > before && cars.length ? { title: 'NEW CARS UNLOCKED!', note: `The ${cars[0].name} is yours. The others are for sale in the garage`, cars, next: 'cups' } : undefined);
     this.go('trophy');
     this.sound.fx(place <= 3 ? 'win' : 'lose');
   }
@@ -965,7 +1033,9 @@ export class GameService {
   }
 
   private store(save: Save): void {
+    const fresh = AWARDS.filter((a: Award) => won(a, save) && !won(a, this.save()));
     this.save.set(save);
+    for (const a of fresh) this.announce({ title: 'TROPHY!', text: a.name, metal: a.metal });
     try {
       localStorage.setItem(STORE, JSON.stringify(save));
     } catch {
@@ -984,7 +1054,9 @@ export class GameService {
         return t && (lap.size ? lap.size === t.size : !t.course);
       }));
       this.renderer.guide = !s.noGuide;
-      this.save.set({ all: s.all, noGuide: s.noGuide, medals: s.medals, wins: s.wins, setups: s.setups, compound: s.compound, quality: QUALITY[s.quality ?? 1] ? s.quality : 1, laps, cups: CUPS.map((_, i) => s.cups?.[i] ?? 0) });
+      // Saves from before there was money: you keep the cars you have won with
+      const garage = s.garage ?? CARS.filter((c) => c.license === undefined && s.wins?.[c.id]).map((c) => c.id);
+      this.save.set({ credits: s.credits ?? 0, garage, shopped: s.shopped, all: s.all, noGuide: s.noGuide, medals: s.medals, wins: s.wins, setups: s.setups, compound: s.compound, quality: QUALITY[s.quality ?? 1] ? s.quality : 1, laps, cups: CUPS.map((_, i) => s.cups?.[i] ?? 0) });
     } catch {
       // Unreadable save: start from scratch
     }
@@ -997,7 +1069,8 @@ export class GameService {
     const H = Math.round(innerHeight * dpr);
     const ratio = Math.min(H / 216, W / 300);
     const lines = QUALITY[this.quality()].lines / 216;
-    const k = Math.max(1, Math.round(ratio));
+    // Every menu fits in 264 game pixels: never fewer than that, or they stick out on a phone held upright
+    const k = Math.max(1, Math.min(Math.round(H / 216), Math.floor(W / 264)));
     // The finer picture rounds down: when in doubt, sharper
     const fine = Math.max(1, lines > 1 ? Math.floor(ratio / lines) : lines < 1 ? Math.max(k + 1, Math.round(ratio / lines)) : k);
     const sizes = [fine, k].map((p, i) => {

@@ -21,8 +21,15 @@ Do not run a plain `npm install` with Node < 20.19: npm silently skips binaries 
 - **Licenses**: twelve short tests with a car you did not choose. Leave the road and you start again. All bronzes open the next license
   and win you a car that cannot be had any other way.
 
+Races pay **credits**, and cars cost them. Opening a tier gives you its cheapest car; the others have to be bought in the garage. Cups pay
+the most, with a bonus for the podium. Single races pay by track, laps, rivals and level, and every new medal pays once. The cars of the licenses are not for sale.
+
+There are 33 **trophies** to collect: winning cups and races, buying cars, licenses, golds in time trials, and SPORT and RACING versions.
+
 Win five races with a car and you get its **SPORT** version: more power, less weight and a body kit. Win twenty and you get the **RACING** one,
 the best that car can be. Both are in the garage, next to the paints. Cup races and single races count.
+
+In a race, every sector line tells you how many seconds behind the leader you went over it, or how far ahead of the second if you lead.
 
 Leave the track for more than five seconds and a countdown begins: three seconds later you are back in the middle of the road, where you left it.
 
@@ -83,6 +90,8 @@ Touch screens get on-screen buttons and automatic throttle.
   - `tracks.ts`: tracks, defined by outline (or corner by corner, with the radius of each one) and heights. The road exists in the world with that exact shape. The racing line is worked out here too.
   - `track-data.ts`: real layouts and heights, generated from open data.
   - `career.ts`: cups, points and rivals.
+  - `economy.ts`: prices of the cars, what each race pays and which cars are yours.
+  - `awards.ts`: the trophies and what it takes to win each one.
   - `vehicle.ts`: the physics of a car, yours or a rival's. It moves freely over the ground; nothing holds it to the road.
   - `driver.ts`: whoever drives the rivals.
   - `licenses.ts`: licence tests, medals and the robot that sets the times to beat.

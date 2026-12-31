@@ -105,6 +105,11 @@ export class Race extends Road {
   wrongWay = 0;
   /** Times of the sectors done so far in this lap. A lap has three */
   splits: number[] = [];
+  /** Seconds to the leader at the last sector line you crossed. Negative: your lead over the second. 0 = you lead, nobody else has come by yet */
+  gap: number | undefined;
+  /** First car over each sector line since the start, and when */
+  private readonly lines: { time: number; by: Racer }[] = [];
+  private lastLine = 0;
   /** When it began to rain, in seconds */
   rainStart = 0;
   /** Seconds left before you are put back on the track. Counts from 3 with the events `off` */
@@ -275,6 +280,7 @@ export class Race extends Road {
     this.events.push(...p.events);
     if (this.options.lesson && this.phase === 'racing') return this.examine(this.options.lesson, dt);
     for (const r of this.racers) r.events = [];
+    if (this.options.mode === 'race') this.timeGaps();
     if (this.phase === 'racing' && !this.demo) {
       if (!this.options.robot) this.marshal(dt);
       this.record();
@@ -292,6 +298,20 @@ export class Race extends Road {
         this.phase = 'finished';
         this.events.push('finish');
       }
+    }
+  }
+
+  /** Three lines per lap, like the sectors: how far behind the leader you went over the last one */
+  private timeGaps(): void {
+    const p = this.player;
+    for (const r of this.racers) {
+      const line = Math.floor((r.dist / this.track.length) * 3);
+      if (line < 1) continue;
+      const first = (this.lines[line] ??= { time: this.time, by: r });
+      if (r === p && line > this.lastLine) {
+        this.lastLine = line;
+        this.gap = first.by === p ? 0 : Math.max(0.01, this.time - first.time);
+      } else if (r !== p && first.by === p && line === this.lastLine && this.gap === 0) this.gap = Math.min(-0.01, first.time - this.time);
     }
   }
 

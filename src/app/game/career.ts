@@ -69,5 +69,11 @@ export const CUPS: Cup[] = [
   },
 ];
 
+/** Cups won in a row from the first one: the highest tier open */
+export function tierOf(cups: number[]): number {
+  const i = cups.findIndex((p) => p < 1 || p > 3);
+  return i < 0 ? CUPS.length : i;
+}
+
 /** Cups needed to unlock a track: the first cup that visits it */
 export const trackTier = (id: string) => CUPS.findIndex((c) => c.races.some(([t]) => t === id.replace(/-r$/, '')));

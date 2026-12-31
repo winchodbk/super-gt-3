@@ -1,5 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { carById, CARS } from '../game/cars';
+import { money } from '../game/economy';
 import { LESSONS, LICENSES } from '../game/licenses';
 import { formatTime, GameService } from '../game.service';
 import { METAL, Trophy } from './trophy-icon';
@@ -35,13 +36,13 @@ import { METAL, Trophy } from './trophy-icon';
     </section>
   `,
   styles: `
-    nav { position: absolute; top: calc(28 * var(--u)); left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: auto repeat(4, auto); align-items: center; gap: calc(2 * var(--u)) calc(6 * var(--u)); }
+    nav { position: absolute; top: calc(44 * var(--u)); left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: auto repeat(4, auto); align-items: center; gap: calc(2 * var(--u)) calc(6 * var(--u)); }
     nav b { font-weight: normal; font-size: calc(16 * var(--u)); }
     nav button { padding: 0 calc(6 * var(--u)); background: var(--c); }
     nav button.on { background: var(--c); border-color: #fff5e0; }
     nav button.locked { background: #43367a; }
     app-trophy { display: block; zoom: 0.8; }
-    section { position: absolute; bottom: calc(4 * var(--u)); left: 50%; transform: translateX(-50%); width: calc(286 * var(--u)); text-align: center; padding: calc(6 * var(--u)); }
+    section { position: absolute; bottom: calc(16 * var(--u)); left: 50%; transform: translateX(-50%); width: calc(252 * var(--u)); text-align: center; padding: calc(6 * var(--u)); }
     h3 { color: #ffd23f; }
     p { margin: calc(5 * var(--u)) 0; line-height: 1.3; }
     .prize { color: #6ff3ee; }
@@ -75,6 +76,7 @@ export class Licenses {
       <app-trophy [place]="v.medal" />
       <h3>{{ v.medal ? ['GOLD', 'SILVER', 'BRONZE'][v.medal - 1] : v.time ? 'NOT FAST ENOUGH' : 'FAILED' }}</h3>
       @if (v.time) {<p>{{ time }} @if (v.best) {<em>NEW BEST</em>}</p>}
+      @if (game.earned()) {<p><em>+{{ prize }}</em></p>}
       <p>
         @for (g of game.goals(); track $index) {<span [style.color]="metal[$index]">{{ g.toFixed(1) }} </span>}
       </p>
@@ -96,6 +98,7 @@ export class Licenses {
 export class Verdict {
   protected readonly game = inject(GameService);
   protected readonly v = this.game.verdict();
+  protected readonly prize = money(this.game.earned());
   protected readonly time = formatTime(this.v.time);
   protected readonly metal = METAL;
   protected readonly last = this.game.lessonIndex() === LESSONS.length - 1;

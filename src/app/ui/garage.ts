@@ -1,6 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
 import { CUPS } from '../game/career';
 import { VERSIONS } from '../game/cars';
+import { money } from '../game/economy';
 import { LICENSES } from '../game/licenses';
 import { GameService } from '../game.service';
 
@@ -8,6 +9,7 @@ import { GameService } from '../game.service';
   selector: 'app-garage',
   template: `
     <header><button (click)="game.back()" aria-label="Back">&lt;</button><h2>CHOOSE YOUR CAR</h2></header>
+    <aside>{{ game.cash() }}</aside>
     <section class="panel">
       <nav>
         <button (click)="game.nextCar(-1)" aria-label="Previous car">&lt;</button>
@@ -25,7 +27,8 @@ import { GameService } from '../game.service';
           <span>GRIP</span>
           <i>@for (n of grip(); track n) {<b [class.on]="n <= game.ride().car.stats.grip" [class.half]="n - 0.5 === game.ride().car.stats.grip"></b>}</i>
         </div>
-        <div class="stat"><span>WINS</span><em>{{ wins() }}</em></div>
+        @if (game.forSale()) {<div class="stat"><span>PRICE</span><em [class.dear]="!game.affordable()">{{ price() }}</em></div>}
+        @else {<div class="stat"><span>WINS</span><em>{{ wins() }}</em></div>}
         <div class="paints">
           @for (p of game.car().paints; track $index) {
             <button [style.background]="p[0]" [class.on]="$index === game.paint()" (click)="game.paint.set($index)" [attr.aria-label]="'Paint ' + ($index + 1)"></button>
@@ -34,11 +37,13 @@ import { GameService } from '../game.service';
             <button class="version" [class.on]="$index === game.version()" [class.open]="v.open()" (click)="game.paint.set(game.car().paints.length + $index)" [attr.aria-label]="v.id + ' version'">{{ v.id[0] }}</button>
           }
         </div>
-        <button class="main" [class.shut]="game.versionLocked()" (click)="game.confirmCar()">{{ game.versionLocked() ? 'LOCKED' : game.mode() === 'career' ? 'START CUP' : 'CHOOSE TRACK' }}</button>
+        <button class="main" [class.shut]="game.forSale() ? !game.affordable() : game.versionLocked()" (click)="game.confirmCar()">{{ game.forSale() ? (game.affordable() ? 'BUY' : 'NOT ENOUGH CREDITS') : game.versionLocked() ? 'LOCKED' : game.mode() === 'career' ? 'START CUP' : 'CHOOSE TRACK' }}</button>
       }
     </section>
   `,
   styles: `
+    aside { position: absolute; left: calc(10 * var(--u)); bottom: calc(10 * var(--u)); color: #7ce87c; }
+    .dear { color: #ff8a7a; }
     section { position: absolute; right: calc(10 * var(--u)); top: 50%; transform: translateY(-50%); width: calc(186 * var(--u)); min-height: calc(180 * var(--u)); }
     nav { display: flex; align-items: center; justify-content: space-between; }
     h3 { color: #ffd23f; text-align: center; }
@@ -66,6 +71,7 @@ import { GameService } from '../game.service';
       .paints { margin: calc(4 * var(--u)) 0; }
     }
     @media (orientation: portrait) {
+      aside { left: 0; right: 0; top: calc(38 * var(--u)); bottom: auto; text-align: center; }
       section { right: 50%; top: auto; bottom: calc(16 * var(--u)); transform: translateX(50%); }
     }
   `,
@@ -82,6 +88,7 @@ export class Garage {
     if (!v) return this.game.car().tag;
     return this.game.versionLocked() ? `${v.id}: win ${v.wins} races with this car` : v.id === 'SPORT' ? 'SPORT version: more power, body kit' : 'RACING version: the ultimate one';
   });
+  protected readonly price = computed(() => money(this.game.price()));
   /** Wins so far, and how many the next version takes */
   protected readonly wins = computed(() => {
     const n = this.game.wins();

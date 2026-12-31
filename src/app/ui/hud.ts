@@ -25,6 +25,7 @@ import { formatTime, GameService } from '../game.service';
     </div>
     @if (game.mode() !== 'license') {
       <div class="sectors">
+        @if (leader(); as l) {<span [class.up]="l.ahead" [class.down]="!l.ahead">{{ l.text }}</span>}
         @for (s of game.sectors(); track $index) {<span [class.up]="s.gap < 0" [class.down]="s.gap > 0.004">{{ s.time }}</span>}
       </div>
     }
@@ -110,6 +111,10 @@ import { formatTime, GameService } from '../game.service';
     @media (orientation: portrait) {
       .pad { --size: calc(46 * var(--u)); gap: calc(4 * var(--u)); }
     }
+    /* Four lines have to fit over the buttons */
+    @media (orientation: landscape) and (max-height: 460px) {
+      .sectors { top: calc(94 * var(--u)); gap: 0; }
+    }
     .veil { inset: 0; background: #1a1426b0; display: grid; place-items: center; }
     .veil .on { background: #ff8a3d; }
     .veil section { display: grid; gap: calc(6 * var(--u)); text-align: center; }
@@ -120,6 +125,12 @@ export class Hud {
   protected readonly metal = METAL;
   protected readonly lap = formatTime;
   protected readonly tyre = computed(() => COMPOUNDS[this.game.compound()]);
+  /** Gap to the first car, or to the second when the first is you */
+  protected readonly leader = computed(() => {
+    const gap = this.game.leader();
+    if (gap === undefined) return undefined;
+    return gap > 0 ? { ahead: false, text: `1ST +${gap.toFixed(2)}` } : { ahead: true, text: gap ? `2ND ${gap.toFixed(2)}` : 'LEADING' };
+  });
   protected readonly touch = matchMedia('(pointer: coarse)').matches;
   protected readonly steer: { key: keyof Pad; label: string }[] = [
     { key: 'left', label: '<' },

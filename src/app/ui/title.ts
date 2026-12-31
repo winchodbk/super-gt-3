@@ -9,7 +9,8 @@ import { GameService, MODES } from '../game.service';
       @for (m of modes; track m.id) {
         <button [class.on]="$index === game.row()" (pointerenter)="game.row.set($index)" (click)="game.chooseMode(m.id)">{{ m.label }}</button>
       }
-      <button class="small" [class.on]="game.row() === modes.length" (pointerenter)="game.row.set(modes.length)" (click)="game.nextQuality()">GRAPHICS: {{ game.graphics() }}</button>
+      <button [class.on]="game.row() === modes.length" (pointerenter)="game.row.set(modes.length)" (click)="game.go('awards')">TROPHIES</button>
+      <button [class.on]="game.row() === modes.length + 1" (pointerenter)="game.row.set(modes.length + 1)" (click)="game.nextQuality()">GRAPHICS: {{ game.graphics() }}</button>
     </nav>
     <p>{{ game.notice() || 'ARROWS DRIVE · SPACE DRIFT · SHIFT TURBO' }}</p>
   `,
@@ -22,9 +23,8 @@ import { GameService, MODES } from '../game.service';
     nav { margin: auto 0; display: grid; gap: calc(2 * var(--u)); }
     button { min-width: calc(120 * var(--u)); }
     p { margin: 0; text-align: center; }
-    @media (orientation: landscape) and (max-height: 460px) {
+    @media (orientation: landscape) {
       nav { grid-template-columns: 1fr 1fr; }
-      .small { grid-column: 1 / -1; }
     }
   `,
 })
