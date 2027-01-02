@@ -1,8 +1,9 @@
 import { Component, computed, input } from '@angular/core';
 
-export const METAL = ['#ffd23f', '#dfe3ee', '#d98a4a'];
+/** Gold, silver, bronze and platinum */
+export const METAL = ['#ffd23f', '#dfe3ee', '#d98a4a', '#b5ecf7'];
 
-/** Pixel trophy: gold, silver, bronze, an empty outline or a padlock */
+/** Pixel trophy: gold, silver, bronze, platinum, an empty outline or a padlock */
 @Component({
   selector: 'app-trophy',
   template: `

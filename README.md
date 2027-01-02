@@ -24,14 +24,15 @@ Do not run a plain `npm install` with Node < 20.19: npm silently skips binaries 
 Races pay **credits**, and cars cost them. Opening a tier gives you its cheapest car; the others have to be bought in the garage. Cups pay
 the most, with a bonus for the podium. Single races pay by track, laps, rivals and level, and every new medal pays once. The cars of the licenses are not for sale.
 
-There are 33 **trophies** to collect: winning cups and races, buying cars, licenses, golds in time trials, and SPORT and RACING versions.
+There are 34 **trophies** to collect: winning cups and races, buying cars, licenses, golds in time trials, and SPORT and RACING versions.
+The last one is the **platinum**: it takes all the others, and turns the logo of the title screen platinum too.
 
 Win five races with a car and you get its **SPORT** version: more power, less weight and a body kit. Win twenty and you get the **RACING** one,
 the best that car can be. Both are in the garage, next to the paints. Cup races and single races count.
 
 In a race, every sector line tells you how many seconds behind the leader you went over it, or how far ahead of the second if you lead.
 
-Leave the track for more than five seconds and a countdown begins: three seconds later you are back in the middle of the road, where you left it.
+Leave the track for more than two seconds and a countdown begins: two seconds later you are back in the middle of the road, where you left it.
 
 Before a race you stop at the pit lane: tyres (soft, medium or hard, and they wear out), gears, wing and brake balance. It may start
 to rain halfway through, and any track can be driven in reverse. After the race there is a replay with trackside cameras.
@@ -52,7 +53,8 @@ Single race and time trial only offer what you have unlocked. Progress is stored
 The arrow keys and Enter work in every menu, pause included.
 
 The gearbox is automatic. The racing line painted on the road is green to accelerate, yellow to lift and red to brake;
-the bar across it marks the braking point for the speed you are doing.
+the bar across it marks the braking point for the speed you are doing. Other cars may hide it, so a corner that needs hard braking
+also lights up a BRAKE sign just before that point. The sign goes on and off with the line.
 
 ## Handling
 
@@ -80,7 +82,8 @@ The turbo gauge fills up by itself in about 45 seconds, and faster while driftin
 LOW, MEDIUM and HIGH, on the title screen and in the pause menu. LOW draws fewer lines and a shorter distance. HIGH doubles the
 lines or more, and adds cloud shadows, reflections, glow and finer tarmac: it needs a reasonably modern graphics card.
 
-Touch screens get on-screen buttons and automatic throttle.
+Touch screens get a steering pad, buttons and automatic throttle. Put your thumb on the left side of the screen and slide it: the further from
+the middle of the pad, the more the car turns. The throttle eases off by itself when you are turning and going too fast for the corner.
 
 ## Where things are
 

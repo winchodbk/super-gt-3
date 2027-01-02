@@ -1,6 +1,6 @@
 import { computed, Injectable, signal } from '@angular/core';
 import { Sound } from './game/audio';
-import { Award, AWARD_GROUPS, AWARDS, won } from './game/awards';
+import { Award, AWARD_GROUPS, AWARDS, PLATINUM, won } from './game/awards';
 import { CUPS, POINTS, tierOf, trackTier } from './game/career';
 import { CarDef, carById, CARS, versionOf, VERSIONS } from './game/cars';
 import { cupBonus, cupRacePrize, lessonPrize, licenseDone, money, owns, priceOf, Progress, singleRacePrize, tierCars, trialPrize } from './game/economy';
@@ -197,6 +197,8 @@ export class GameService {
   /** Shown on the title screen */
   readonly notice = signal('');
   readonly message = signal('');
+  /** A corner that needs all the brakes is coming */
+  readonly brakeNow = signal(false);
   readonly results = signal<ResultRow[]>([]);
   readonly finalPosition = signal(1);
   readonly newRecord = signal(false);
@@ -727,6 +729,7 @@ export class GameService {
     this.newRecord.set(false);
     this.sectors.set([]);
     this.leader.set(undefined);
+    this.brakeNow.set(false);
     this.lapCount.set(this.race.options.laps);
     this.field.set(this.race.racers.length);
     this.say(lesson ? 'READY' : '3', 1);
@@ -793,7 +796,7 @@ export class GameService {
   private handleEvents(): void {
     const race = this.race;
     for (const e of race.events) {
-      this.sound.fx(e);
+      if (e !== 'brake' || this.guide()) this.sound.fx(e);
       if (e === 'count') this.say(String(Math.ceil(race.countdown)), 1);
       if (e === 'rain') this.say('RAIN!', 1.8);
       if (e === 'go') this.say('GO!', 0.9);
@@ -884,6 +887,7 @@ export class GameService {
     const now = gap < 9 ? { name: front.name, temper: front.driver.temper.label, gap: gap.toFixed(1) } : undefined;
     if (now?.name !== this.ahead()?.name || now?.gap !== this.ahead()?.gap) this.ahead.set(now);
     this.leader.set(race.gap);
+    this.brakeNow.set(!!race.hardCorner && this.guide());
     this.rubber.set(p.wears ? Math.round(Math.max(0, 1 - p.wear) * 20) : -1);
     this.tow.set(p.slipstream > (this.tow() ? 0.12 : 0.25));
     if (race.wrongWay > 0.6) this.say('WRONG WAY', 0.3);
@@ -1035,7 +1039,8 @@ export class GameService {
   private store(save: Save): void {
     const fresh = AWARDS.filter((a: Award) => won(a, save) && !won(a, this.save()));
     this.save.set(save);
-    for (const a of fresh) this.announce({ title: 'TROPHY!', text: a.name, metal: a.metal });
+    for (const a of fresh) this.announce({ title: a === PLATINUM ? 'PLATINUM TROPHY!' : 'TROPHY!', text: a.name, metal: a.metal });
+    if (fresh.includes(PLATINUM)) this.sound.fx('secret');
     try {
       localStorage.setItem(STORE, JSON.stringify(save));
     } catch {

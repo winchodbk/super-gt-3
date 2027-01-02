@@ -6,7 +6,7 @@ import type { Lesson } from './licenses';
 import { rng } from './pixels';
 import { PropSprite } from './scenery';
 import { Film } from './replay';
-import { SEG, Track } from './tracks';
+import { BRAKING, SEG, Track } from './tracks';
 import { CarEvent, CAR_HALF, CAR_LEN, Controls, KMH, COMPOUNDS, REF_SPEED, Road, Setup, steerFor, stock, Tune, Vehicle } from './vehicle';
 
 export { KMH, REF_SPEED };
@@ -23,7 +23,7 @@ export class Racer extends Vehicle {
   }
 }
 
-export type RaceEvent = CarEvent | 'count' | 'go' | 'lap' | 'record' | 'finish' | 'fail' | 'split' | 'rain' | 'off' | 'back';
+export type RaceEvent = CarEvent | 'count' | 'go' | 'lap' | 'record' | 'finish' | 'fail' | 'split' | 'rain' | 'off' | 'back' | 'brake';
 
 export interface RaceOptions {
   mode: 'race' | 'trial' | 'demo' | 'license';
@@ -74,8 +74,11 @@ const TEMPER: Record<string, Temper> = {
   KENJI: clean, MANOLO: bold, BRUNA: steady, XOEL: nervous, AKIO: clean, GRETA: bold, PIERRE: nervous,
 };
 /** Seconds you may spend off the track, and the countdown that follows before you are put back on it */
-const OFF_LIMIT = 5;
-const OFF_COUNT = 3;
+const OFF_LIMIT = 2;
+const OFF_COUNT = 2;
+/** Corners that take away more than this share of your speed are worth a warning, this many seconds before the braking point */
+const HARD = 0.28;
+const WARNING = 0.45;
 /** Where the hole in the air behind a car ends */
 const WAKE = 4200;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -112,7 +115,7 @@ export class Race extends Road {
   private lastLine = 0;
   /** When it began to rain, in seconds */
   rainStart = 0;
-  /** Seconds left before you are put back on the track. Counts from 3 with the events `off` */
+  /** Seconds left before you are put back on the track. Counts from OFF_COUNT with the events `off` */
   offLeft = 0;
   private offTime = 0;
   /** The last place where you were on the track */
@@ -120,6 +123,8 @@ export class Race extends Road {
   /** Laps finished. Going back over the line does not undo them, nor does crossing it again add one */
   private lapsDone = 0;
   private hands = 0;
+  /** The corner you have to brake hard for right now: where it is slowest, and how fast you can be there */
+  hardCorner?: { at: number; speed: number };
   /** Recording of the current lap and of the last finished one */
   tape: number[] = [];
   lastTape: number[] = [];
@@ -276,6 +281,7 @@ export class Race extends Road {
       if (!mine) this.rescue(r, dt);
     }
     this.contact();
+    if (!this.demo && !this.options.robot) this.lookAhead();
     if (this.options.mode === 'race' && !this.star && !this.options.robot) this.film.shoot();
     this.events.push(...p.events);
     if (this.options.lesson && this.phase === 'racing') return this.examine(this.options.lesson, dt);
@@ -315,6 +321,33 @@ export class Race extends Road {
     }
   }
 
+  /** Warns about the corners that need the brakes, all of them. The racing line says it too, but other cars may be parked on it */
+  private lookAhead(): void {
+    const p = this.player;
+    const { speed } = p;
+    const now = this.hardCorner;
+    if (this.phase !== 'racing' || p.offroad || Math.abs(p.yaw) > 1.2) this.hardCorner = undefined;
+    else if (now) {
+      if (p.dist > now.at || speed < now.speed * 1.1) this.hardCorner = undefined;
+    } else if (speed > 2500) {
+      const from = Math.floor(p.dist / SEG) + 1;
+      const near = from + Math.ceil((speed * WARNING) / SEG);
+      let i = from;
+      while (i <= near && speed <= p.limitAt(this.segAt(i * SEG)) * 1.03) i++;
+      if (i > near) return;
+      // The slowest point within braking distance
+      const corner = { at: 0, speed: Infinity };
+      for (const end = i + speed ** 2 / (BRAKING * SEG); i < end; i++) {
+        const limit = p.limitAt(this.segAt(i * SEG));
+        if (limit < corner.speed) Object.assign(corner, { at: i * SEG, speed: limit });
+      }
+      if (corner.speed < speed * (1 - HARD)) {
+        this.hardCorner = corner;
+        this.events.push('brake');
+      }
+    }
+  }
+
   /** No turbo in licence tests: this is about driving */
   private rules(c: Controls): Controls {
     return this.options.lesson ? { ...c, turbo: false } : c;
@@ -350,8 +383,14 @@ export class Race extends Road {
     const p = this.player;
     const pct = clamp(p.speed / REF_SPEED, 0, 1);
     const more = Math.abs(c.steer) > Math.abs(this.hands) && c.steer * this.hands >= 0;
-    const rate = more ? 2.9 * (1 - 0.35 * pct) : 9;
+    // A thumb on a screen feels nothing and starts late: quicker hands make up for it
+    const rate = more ? (c.auto ? 4.6 : 2.9) * (1 - 0.35 * pct) : 9;
     this.hands += clamp(c.steer - this.hands, -rate * dt, rate * dt);
+    if (c.auto && Math.abs(this.hands) > 0.35) {
+      // Nor can it lift: too fast for the corner, the throttle gives way so that the front tyres can turn
+      const over = p.speed / p.limitAt(this.segAt(p.dist + p.speed * 0.1)) - 1;
+      c = { ...c, gas: clamp(1 - over * 9, 0, 1) };
+    }
     if (this.hands) return { ...c, steer: steerFor(this.hands * (0.38 + 0.57 * Math.abs(this.hands))) };
     const tidy = Math.abs(p.yaw) < 0.08 && !p.drifting && p.speed > 800;
     return { ...c, steer: tidy ? clamp(-p.yaw * 0.3, -0.015, 0.015) : 0 };

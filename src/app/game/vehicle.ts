@@ -23,6 +23,8 @@ export interface Controls {
   brake: number;
   drift: boolean;
   turbo: boolean;
+  /** Nobody is holding the throttle: it is a touch screen */
+  auto?: boolean;
 }
 
 export type CarEvent = 'hit' | 'crash' | 'turbo' | 'land' | 'scrape' | 'shiftUp' | 'shiftDown';

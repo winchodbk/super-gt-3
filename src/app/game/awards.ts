@@ -8,7 +8,7 @@ import { TRACKS } from './tracks';
 export interface Award {
   name: string;
   brief: string;
-  /** Colour of the cup: 1 = gold, 2 = silver, 3 = bronze */
+  /** Colour of the cup: 1 = gold, 2 = silver, 3 = bronze, 4 = platinum */
   metal: number;
   /** How far you are, and how far you have to get */
   count: (p: Progress) => number;
@@ -16,7 +16,7 @@ export interface Award {
 }
 
 const once = (done: (p: Progress) => boolean) => ({ goal: 1, count: (p: Progress) => +done(p) });
-const totalWins = (p: Progress) => Object.values(p.wins ?? {}).reduce((a, b) => a + b, 0);
+export const totalWins = (p: Progress) => Object.values(p.wins ?? {}).reduce((a, b) => a + b, 0);
 const golds = (p: Progress, suffix: string) => TRACKS.filter((t) => p.medals?.[t.id + suffix]?.medal === 1).length;
 const upgraded = (p: Progress, version: Version) => {
   const { wins } = VERSIONS.find((v) => v.id === version)!;
@@ -24,7 +24,7 @@ const upgraded = (p: Progress, version: Version) => {
 };
 const METALS = ['GOLD', 'SILVER', 'BRONZE'];
 
-export const AWARD_GROUPS: { name: string; awards: Award[] }[] = [
+const SHELVES: { name: string; awards: Award[] }[] = [
   {
     name: 'CUPS',
     awards: CUPS.map((c, i) => ({ name: c.name, brief: `Win the ${c.name}`, metal: 1, ...once((p) => p.cups[i] === 1) })),
@@ -74,5 +74,13 @@ export const AWARD_GROUPS: { name: string; awards: Award[] }[] = [
   },
 ];
 
-export const AWARDS = AWARD_GROUPS.flatMap((g) => g.awards);
 export const won = (a: Award, p: Progress) => a.count(p) >= a.goal;
+
+const OTHERS = SHELVES.flatMap((g) => g.awards);
+/** The last one: it takes all the others */
+export const PLATINUM: Award = {
+  name: 'SUPER GT 3', brief: 'Win every other trophy', metal: 4, goal: OTHERS.length, count: (p) => OTHERS.filter((a) => won(a, p)).length,
+};
+
+export const AWARD_GROUPS = [{ name: 'PLATINUM', awards: [PLATINUM] }, ...SHELVES];
+export const AWARDS = [PLATINUM, ...OTHERS];

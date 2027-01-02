@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { Pad } from '../game/input';
 import { METAL } from './trophy-icon';
 import { COMPOUNDS } from '../game/vehicle';
@@ -44,18 +44,17 @@ import { formatTime, GameService } from '../game.service';
       <i><u [style.width.%]="game.turbo() * 5"></u></i>
     </div>
     }
+    @if (game.brakeNow()) {<div class="sign" role="alert"><b>!</b>BRAKE<b>!</b></div>}
     @if (game.message(); as m) {
       <div class="msg" [class.big]="m.length < 5">{{ m }}</div>
     }
     @if (touch) {
-      <div class="pad left">
-        @for (b of steer; track b.key) {
-          <button (pointerdown)="press($event, b.key, true)" (pointerup)="press($event, b.key, false)" (pointercancel)="press($event, b.key, false)">{{ b.label }}</button>
-        }
+      <div class="wheel" (pointerdown)="turn($event, true)" (pointermove)="turn($event)" (pointerup)="letGo($event)" (pointercancel)="letGo($event)">
+        <div #pad [class.held]="thumb() !== undefined"><span>&lt;</span><span>&gt;</span><i [style.left.%]="50 + 36 * (thumb() ?? 0)"></i></div>
       </div>
       <div class="pad right">
         @for (b of actions; track b.key) {
-          <button (pointerdown)="press($event, b.key, true)" (pointerup)="press($event, b.key, false)" (pointercancel)="press($event, b.key, false)">{{ b.label }}</button>
+          <button [class]="b.key" [class.now]="b.key === 'brake' && game.brakeNow()" (pointerdown)="press($event, b.key, true)" (pointerup)="press($event, b.key, false)" (pointercancel)="press($event, b.key, false)">{{ b.label }}</button>
         }
       </div>
       <button class="pause" [class.high]="game.mode() === 'trial'" (click)="game.togglePause()" aria-label="Pause">II</button>
@@ -101,15 +100,30 @@ import { formatTime, GameService } from '../game.service';
     .turbo.ready u { background: linear-gradient(#ffe9a0 40%, #ff8a3d 40%); }
     .msg { left: 0; right: 0; top: 30%; text-align: center; font-size: calc(16 * var(--u)); color: #ffd23f; animation: pop 0.18s steps(3); }
     .msg.big { font-size: calc(40 * var(--u)); top: 24%; }
+    .sign { top: calc(54 * var(--u)); left: 50%; translate: -50%; padding: calc(4 * var(--u)) calc(8 * var(--u)) calc(3 * var(--u)); font-size: calc(16 * var(--u)); background: #e2473f; border: calc(2 * var(--u)) solid #fff5e0; outline: calc(2 * var(--u)) solid var(--ink); white-space: nowrap; animation: blink 0.3s steps(2, jump-none) infinite alternate; }
+    .sign b { color: #ffd23f; padding: 0 calc(3 * var(--u)); }
+    .sign ~ .msg { top: 42%; }
+    @keyframes blink { to { background: #8f1f2c; } }
+    .pad .now { background: #e2473f; opacity: 1; border-color: #fff5e0; }
+    /* The thumb may land anywhere in the corner of the screen: only how far left or right of the pad's middle it is matters */
+    .wheel { left: 0; bottom: 0; width: 46%; height: 58%; touch-action: none; }
+    .wheel div { position: absolute; left: calc(8 * var(--u)); bottom: calc(54 * var(--u)); width: calc(132 * var(--u)); height: calc(52 * var(--u)); display: flex; align-items: center; justify-content: space-between; padding: 0 calc(12 * var(--u)); font-size: calc(16 * var(--u)); background: #5a46a0bf; border: calc(2 * var(--u)) solid var(--ink); }
+    .wheel i { position: absolute; top: calc(4 * var(--u)); bottom: calc(4 * var(--u)); width: calc(24 * var(--u)); translate: -50%; background: #b9a8e880; border: calc(2 * var(--u)) solid var(--ink); }
+    .wheel .held i { background: #ffd23f; }
     @keyframes pop { from { transform: scale(1.8); } }
     .pad { --size: calc(52 * var(--u)); bottom: calc(54 * var(--u)); display: flex; gap: calc(6 * var(--u)); }
     .pad button { min-width: var(--size); height: var(--size); opacity: 0.75; touch-action: none; }
-    .pad.left { left: calc(8 * var(--u)); }
     .pad.right { right: calc(8 * var(--u)); }
     .pause { position: absolute; top: calc(48 * var(--u)); left: calc(10 * var(--u)); min-width: calc(32 * var(--u)); height: calc(28 * var(--u)); }
     .pause.high { top: calc(8 * var(--u)); left: calc(82 * var(--u)); }
     @media (orientation: portrait) {
-      .pad { --size: calc(46 * var(--u)); gap: calc(4 * var(--u)); }
+      .pad { --size: calc(50 * var(--u)); gap: calc(4 * var(--u)); }
+      /* The brake takes the whole lower row, under the thumb */
+      .pad.right { display: grid; grid-template-columns: 1fr 1fr; }
+      .pad .brake { grid-area: 2 / 1 / 3 / 3; }
+      .sign { top: 24%; }
+      .wheel { width: 54%; height: 45%; }
+      .wheel div { height: calc(104 * var(--u)); }
     }
     /* Four lines have to fit over the buttons */
     @media (orientation: landscape) and (max-height: 460px) {
@@ -132,10 +146,10 @@ export class Hud {
     return gap > 0 ? { ahead: false, text: `1ST +${gap.toFixed(2)}` } : { ahead: true, text: gap ? `2ND ${gap.toFixed(2)}` : 'LEADING' };
   });
   protected readonly touch = matchMedia('(pointer: coarse)').matches;
-  protected readonly steer: { key: keyof Pad; label: string }[] = [
-    { key: 'left', label: '<' },
-    { key: 'right', label: '>' },
-  ];
+  /** Where the thumb holds the steering pad, -1..1. Undefined = not touching it */
+  protected readonly thumb = signal<number | undefined>(undefined);
+  private readonly pad = viewChild<ElementRef<HTMLElement>>('pad');
+  private finger = -1;
   protected readonly actions: { key: keyof Pad; label: string }[] = [
     { key: 'brake', label: 'BRK' },
     { key: 'drift', label: 'DFT' },
@@ -144,6 +158,29 @@ export class Hud {
 
   constructor() {
     this.game.input.autoGas = this.touch;
+  }
+
+  /** Further from the middle turns more. A third of the pad's width is full lock, so there is no need to reach the edge */
+  protected turn(e: PointerEvent, down = false): void {
+    if (down && this.finger < 0) {
+      this.finger = e.pointerId;
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    }
+    if (e.pointerId !== this.finger) return;
+    e.preventDefault();
+    const box = this.pad()!.nativeElement.getBoundingClientRect();
+    const off = (e.clientX - box.left - box.width / 2) / box.width;
+    const size = Math.min(1, Math.max(0, (Math.abs(off) - 0.03) / 0.27));
+    this.thumb.set(Math.sign(off) * size);
+    // Any touch off the centre has to be felt at once
+    this.game.input.wheel = size ? Math.sign(off) * (0.3 + 0.7 * size) : 0;
+  }
+
+  protected letGo(e: PointerEvent): void {
+    if (e.pointerId !== this.finger) return;
+    this.finger = -1;
+    this.thumb.set(undefined);
+    this.game.input.wheel = 0;
   }
 
   protected press(e: PointerEvent, key: keyof Pad, down: boolean): void {

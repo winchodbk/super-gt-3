@@ -36,7 +36,7 @@ export interface Drive {
 
 export type Fx =
   | 'count' | 'go' | 'lap' | 'record' | 'finish' | 'hit' | 'crash' | 'turbo' | 'land' | 'scrape' | 'shiftUp' | 'shiftDown'
-  | 'move' | 'ok' | 'win' | 'lose' | 'secret' | 'fail' | 'split' | 'rain' | 'off' | 'back';
+  | 'move' | 'ok' | 'win' | 'lose' | 'secret' | 'fail' | 'split' | 'rain' | 'off' | 'brake' | 'back';
 
 /** Loops recorded at several engine speeds. The two closest ones are blended, on and off the throttle */
 interface Take {
@@ -430,6 +430,7 @@ export class Sound {
         this.pluck('triangle', hz(n - 12), t + i * gap, dur, 0.12, 5000, 2000, this.master);
       });
     switch (name) {
+      case 'brake': return seq([88, 88], 0.09, 0.07);
       case 'off':
       case 'count': return this.beep(440, t, 0.22);
       case 'back':
